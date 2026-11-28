@@ -149,8 +149,9 @@ BarPopup {
         id: btScanner
         command: ["bash", "-c",
             "bluetoothctl devices 2>/dev/null | while read _ mac name; do\n" +
-            "  connected=$(bluetoothctl info $mac 2>/dev/null | grep -c 'Connected: yes')\n" +
-            "  paired=$(bluetoothctl info $mac 2>/dev/null | grep -c 'Paired: yes')\n" +
+            "  info=$(bluetoothctl info $mac 2>/dev/null)\n" +
+            "  connected=$(echo \"$info\" | grep -qE '^\\s*Connected: yes' && echo 1 || echo 0)\n" +
+            "  paired=$(echo \"$info\" | grep -qE '^\\s*Paired: yes' && echo 1 || echo 0)\n" +
             "  echo \"$mac|$name|$connected|$paired\"\n" +
             "done"
         ]

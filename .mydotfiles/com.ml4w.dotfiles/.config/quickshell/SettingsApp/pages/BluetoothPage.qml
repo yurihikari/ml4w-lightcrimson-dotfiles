@@ -36,8 +36,8 @@ StPage {
         command: ["bash", "-c",
             "bluetoothctl devices 2>/dev/null | while read _ mac name; do\n" +
             "  info=$(bluetoothctl info $mac 2>/dev/null)\n" +
-            "  c=$(echo \"$info\" | grep -c 'Connected: yes')\n" +
-            "  p=$(echo \"$info\" | grep -c 'Paired: yes')\n" +
+            "  c=$(echo \"$info\" | grep -qE '^\\s*Connected: yes' && echo 1 || echo 0)\n" +
+            "  p=$(echo \"$info\" | grep -qE '^\\s*Paired: yes' && echo 1 || echo 0)\n" +
             "  printf '%s\\x1f%s\\x1f%s\\x1f%s\\n' \"$mac\" \"$name\" \"$c\" \"$p\"\n" +
             "done"
         ]
