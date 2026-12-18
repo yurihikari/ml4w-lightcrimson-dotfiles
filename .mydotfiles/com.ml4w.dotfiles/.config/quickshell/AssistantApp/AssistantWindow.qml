@@ -791,7 +791,11 @@ PanelWindow {
                                 // What was attached (user messages)
                                 Flow {
                                     id: attachRow
-                                    width: parent.width
+                                    // Wraps at the widest the bubble can be, not at the
+                                    // bubble's own width: the bubble is sized from this
+                                    // row, so tying the two made a layout loop that froze
+                                    // the shell (2026-12-07) on messages with attachments
+                                    width: msg.maxW - 26
                                     visible: msg.fileList.length > 0
                                     spacing: 6
                                     Repeater {
