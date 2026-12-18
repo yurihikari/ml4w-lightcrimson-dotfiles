@@ -416,7 +416,7 @@ BarPopup {
                                             }
                                             onExited: hidePreviewTimer.restart()
                                             onClicked: {
-                                                Sys.run(["bash", "-c", "echo '" + model.clipId + "\t" + model.preview + "' | cliphist decode | wl-copy"])
+                                                Sys.run(["bash", "-c", "printf '%s\\t%s' \"$1\" \"$2\" | cliphist decode | wl-copy", "_", model.clipId, model.preview])
                                                 root.active = false
                                             }
                                         }
@@ -436,7 +436,7 @@ BarPopup {
                                         MouseArea {
                                             id: delMouse; anchors.fill: parent; hoverEnabled: true
                                             onClicked: {
-                                                Sys.run(["bash", "-c", "echo '" + model.clipId + "\t" + model.preview + "' | cliphist delete"])
+                                                Sys.run(["bash", "-c", "printf '%s\\t%s' \"$1\" \"$2\" | cliphist delete", "_", model.clipId, model.preview])
                                                 clipModel.remove(index)
                                                 if (root.hoveredClipId === model.clipId) root.hoveredClipId = ""
                                             }
