@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Copy a file attached in the assistant panel into the brain.
+
+Claude Code refuses shell commands that touch ~/.claude, so the assistant can
+see attachments (Read) but not copy them. This tool does only that copy, and
+nothing more:
+  - source: a file inside ~/.claude/uploads/ only (given relative to it, or
+    "latest" for the most recent upload); no symlinks, no escaping with ..
+  - destination: a path inside ~/brain only; never overwrites an existing file
+
+Usage:
+  save-upload list                       list uploads (newest first)
+  save-upload latest  ~/brain/path.jpg   copy the newest upload
+  save-upload <id>/<file> ~/brain/path   copy a given upload
+"""
+import os
+import shutil
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+UPLOADS = (HOME / ".claude" / "uploads").resolve()
+BRAIN = (HOME / "brain").resolve()
+
+
+def die(msg, code=1):
+    print(f"save-upload: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def uploads():
+    if not UPLOADS.is_dir():
+        return []
+    files = [p for p in UPLOADS.rglob("*") if p.is_file() and not p.is_symlink()]
+    return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def inside(path, root):
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def main(argv):
+    if len(argv) == 1 and argv[0] == "list":
+        for p in uploads():
+            print(f"{p.relative_to(UPLOADS)}\t{p.stat().st_size} B")
+        return
+    if len(argv) != 2:
+        die(__doc__.strip().split("Usage:")[1].strip(), 2)
+
+    src_arg, dst_arg = argv
+    if src_arg == "latest":
+        files = uploads()
+        if not files:
+            die("no uploads found")
+        src = files[0]
+    else:
+        raw = UPLOADS / src_arg
+        if raw.is_symlink():
+            die("source is a symlink, refused")
+        src = raw.resolve()
+    if not inside(src, UPLOADS) or not src.is_file():
+        die(f"source must be a file inside {UPLOADS}")
+
+    dst = Path(os.path.expanduser(dst_arg))
+    if not dst.is_absolute():
+        dst = Path.cwd() / dst
+    dst = dst.parent.resolve() / dst.name
+    if not inside(dst, BRAIN) or dst == BRAIN:
+        die(f"destination must be inside {BRAIN}")
+    if dst.exists() or dst.is_symlink():
+        die(f"{dst} already exists, not overwriting")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    print(f"saved {src.relative_to(UPLOADS)} -> {dst} ({dst.stat().st_size} B)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

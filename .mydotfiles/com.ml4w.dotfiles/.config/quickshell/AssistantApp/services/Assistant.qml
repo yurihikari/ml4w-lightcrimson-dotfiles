@@ -115,12 +115,15 @@ Singleton {
         // the desktop: Quickshell's popups and panels, Hyprland's state, the screen
         "qs ipc show:*", "qs ipc call:*", "qs log:*", toolsDir + "/screenshot:*",
         // the assistant's own reasoning effort (the panel applies it, see _effortRequest)
-        toolsDir + "/effort:*", "effort:*"
+        toolsDir + "/effort:*", "effort:*",
+        // copy a panel attachment (~/.claude/uploads only) into ~/brain: Claude Code
+        // blocks shell commands on ~/.claude, so cp can't do it (see the tool's header)
+        toolsDir + "/save-upload:*", "save-upload:*"
     ].concat(_hyprQueries.map(q => "hyprctl " + q + ":*"), _hyprQueries.map(q => "hyprctl -j " + q + ":*"))
     readonly property var privatePaths: ["~/.ssh/**", "~/.gnupg/**", "~/.password-store/**",
         "~/.local/share/keyrings/**", "~/.local/share/kwalletd/**", "~/.config/BraveSoftware/**",
         "~/.mozilla/**", "~/.config/chromium/**", "~/.config/google-chrome/**", "~/.config/vesktop/**",
-        "~/.config/discord/**", "~/.claude/**", "~/.claude.json", "~/.config/gh/**", "~/.git-credentials",
+        "~/.config/discord/**", "~/.claude.json", "~/.config/gh/**", "~/.git-credentials",
         "~/.netrc", "~/.aws/**", "~/.kube/**", "~/.docker/**", "~/.config/rclone/**",
         "~/.config/ml4w-assistant/ssh/**",   // the assistants' own SSH key (used by tools/remote)
         // (absolute paths take a double slash in permission rules; a single
@@ -162,10 +165,20 @@ Singleton {
         return ["WebSearch", "WebFetch", "Read", "Grep", "Glob"].concat(safeCommands.map(c => "Bash(" + c + ")"), brain,
             trusted ? ["Bash", "Edit(~/**)", "Write(~/**)"] : [], _mcpPerms("allow"))
     }
+    // ~/.claude: deny rules beat allow rules and globs can't exclude a subfolder,
+    // so reading is denied file by file, leaving only uploads/ (the images and
+    // files attached in the panel) readable. Writing stays denied everywhere.
+    readonly property var claudeReadDenied: ["~/.claude/.credentials.json", "~/.claude/*.json",
+        "~/.claude/*.jsonl", "~/.claude/*.md", "~/.claude/projects/**", "~/.claude/shell-snapshots/**",
+        "~/.claude/session-env/**", "~/.claude/file-history/**", "~/.claude/ide/**", "~/.claude/todos/**",
+        "~/.claude/statsig/**", "~/.claude/debug/**", "~/.claude/plans/**", "~/.claude/plugins/**",
+        "~/.claude/agents/**", "~/.claude/commands/**", "~/.claude/skills/**", "~/.claude/hooks/**",
+        "~/.claude/local/**", "~/.claude/cache/**", "~/.claude/backups/**", "~/.claude/paste-cache/**",
+        "~/.claude/shell/**", "~/.claude/telemetry/**", "~/.claude/logs/**"]
     function _denyRules() {
-        return privatePaths.map(p => "Read(" + p + ")")
+        return privatePaths.concat(claudeReadDenied).map(p => "Read(" + p + ")")
             // Edit rules cover the Write tool too (Write(...) rules never match)
-            .concat(privatePaths.map(p => "Edit(" + p + ")"))
+            .concat(privatePaths.concat(["~/.claude/**"]).map(p => "Edit(" + p + ")"))
             .concat(["Bash(sudo:*)", "Bash(qs ipc call assistant:*)"])   // no terminal for a password; not itself
     }
     // Files that hold the assistants' own permissions (allowed remote hosts, MCP
@@ -821,7 +834,12 @@ Singleton {
     function _readScreen(t) {
         const lines = t.split("\n")
         remoteWorking = /esc to interrupt/i.test(t)
-        const q = lines.findIndex(l => /Do you want to /.test(l))
+        // A real approval prompt: "Do you want to …?" followed by numbered options ("❯ 1. Yes").
+        // Take the last one, so a reply that merely contains "Do you want to" doesn't count.
+        let q = -1
+        for (let i = lines.length - 1; i >= 0 && q < 0; i--)
+            if (/Do you want to /.test(lines[i])
+                && lines.slice(i + 1, i + 6).some(l => /^\s*[│\s]*(❯\s*)?1\.\s+Yes/.test(l))) q = i
         if (q < 0) { remoteAsk = ""; return }
         // What it asks about: from the last full-width rule down to the question
         let a = q - 1
